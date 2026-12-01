@@ -41,5 +41,9 @@ return [
         'rule_strong_score' => (float) env('AI_RULE_STRONG_SCORE', 0.85),
             'frontend_url' => env('FRONTEND_URL', 'http://localhost:5173'),
     ],
+        'shopify' => [
+        // Shopify har 3 mahine naya version nikalta hai; zaroorat par .env mein badal sakte hain
+        'api_version' => env('SHOPIFY_API_VERSION', '2026-07'),
+    ],
 
 ];

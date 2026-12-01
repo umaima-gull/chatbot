@@ -66,7 +66,22 @@ class RuleBasedReplyEngine implements ReplyEngine
 
         return $this->fromKnowledge($tokens, $chunks);
     }
+    public function wantsHuman(string $question): bool
+    {
+        $text = $this->normalize($question);
 
+        return $this->asksForHuman($text, $text === '' ? [] : explode(' ', $text));
+    }
+
+    public function asksAboutOrder(string $question): bool
+    {
+        $text = $this->normalize($question);
+
+        return $this->containsAny($text, self::ORDER_PHRASES)
+            || preg_match('/\b(track|check)\b.{0,20}\b(order|parcel|package)\b/u', $text) === 1
+            || preg_match('/\bwhere\b.{0,15}\bmy\b.{0,10}\b(order|parcel|package)\b/u', $text) === 1
+            || preg_match('/\b(order|parcel|package)\s+(number\s+|no\s+)?\d{3,}\b/u', $text) === 1;
+    }
     private function asksForHuman(string $text, array $tokens): bool
     {
         return (bool) array_intersect($tokens, self::HUMAN_WORDS)

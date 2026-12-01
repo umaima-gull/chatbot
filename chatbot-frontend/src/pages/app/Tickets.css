@@ -1,0 +1,14 @@
+.ib-badge.open{background:#fde4e4;color:#a61b1b}
+.ib-badge.pending{background:#fff0c7;color:#7a4b00}
+.ib-badge.in_progress{background:#e6e0fb;color:#46309f}
+.ib-badge.resolved{background:#d9f3e6;color:#11663f}
+
+.tk-number{font-size:.76rem;font-weight:800;color:#6c52d9}
+.dark .tk-number{color:#b3a2ff}
+.tk-title{flex-basis:220px}
+.tk-request{flex:none;padding:18px 20px;border:1px solid var(--line);border-left:5px solid #6c52d9;border-radius:16px;background:var(--card)}
+.tk-request h3{font-size:.95rem;font-weight:800}
+.tk-request p{margin-top:8px;font-size:.92rem;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.tk-request span{display:block;margin-top:10px;font-size:.74rem;color:var(--muted)}
+.tk-hint{margin-bottom:8px;font-size:.78rem;color:var(--muted)}
+.tk-missing{display:flex;flex-direction:column;align-items:flex-start;gap:12px;padding:16px}

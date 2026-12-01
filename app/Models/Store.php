@@ -11,7 +11,7 @@ class Store extends Model
 
     protected $fillable = [
         'business_id', 'platform', 'name', 'store_url',
-        'credentials', 'status', 'last_synced_at',
+        'credentials', 'status', 'last_error', 'last_synced_at',
     ];
 
     // API keys database mein encrypted save hongi

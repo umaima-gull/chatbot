@@ -7,10 +7,12 @@ use App\Jobs\IngestKnowledgeSourceJob;
 use App\Models\Document;
 use App\Models\KnowledgeSource;
 use App\Services\AiService;
+use App\Services\FileTextExtractor;
 use App\Services\TextChunker;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class KnowledgeController extends Controller
@@ -29,7 +31,8 @@ class KnowledgeController extends Controller
             'title'   => ['required', 'string', 'max:255'],
             'content' => ['required', 'string', 'max:50000'],
         ]);
-                if ($blocked = $this->planLimitResponse($request)) {
+
+        if ($blocked = $this->planLimitResponse($request)) {
             return $blocked;
         }
 
@@ -38,28 +41,38 @@ class KnowledgeController extends Controller
         return response()->json($source->fresh()->loadCount('documents'), 201);
     }
 
-    // TXT file upload (PDF/DOCX baad mein)
-    public function storeFile(Request $request, TextChunker $chunker): JsonResponse
+    // PDF, DOCX ya TXT file upload
+    public function storeFile(Request $request, TextChunker $chunker, FileTextExtractor $extractor): JsonResponse
     {
         $request->validate([
-            'file' => ['required', 'file', 'mimes:txt', 'max:5120'], // 5 MB
+            'file' => ['required', 'file', 'extensions:pdf,docx,txt', 'max:5120'], // 5 MB
+        ], [
+            'file.extensions' => 'Only PDF, DOCX and TXT files are supported.',
+            'file.max'        => 'This file is larger than 5 MB.',
+            'file.uploaded'   => 'The file could not be uploaded. It may be too large for the server.',
         ]);
-                if ($blocked = $this->planLimitResponse($request)) {
+
+        if ($blocked = $this->planLimitResponse($request)) {
             return $blocked;
         }
 
         $file = $request->file('file');
-        $content = file_get_contents($file->getRealPath());
 
-        $source = $this->saveText(
-            $chunker,
-            'document',
-            $file->getClientOriginalName(),
-            $content,
-            $file->getClientOriginalName(),
-            $file->store('knowledge/' . $request->user()->business_id),
-            $file->getClientMimeType()
-        );
+        // Pehle text nikalo: kharab file disk par save hi na ho
+        $content = $extractor->extract($file);
+
+        $name = mb_substr($file->getClientOriginalName(), 0, 255);
+        $path = $file->store('knowledge/' . $request->user()->business_id);
+
+        abort_if($path === false, 500, 'The file could not be saved.');
+
+        try {
+            $source = $this->saveText($chunker, 'document', $name, $content, $name, $path, $file->getMimeType());
+        } catch (Throwable $e) {
+            Storage::delete($path);
+
+            throw $e;
+        }
 
         return response()->json($source->fresh()->loadCount('documents'), 201);
     }
@@ -98,7 +111,12 @@ class KnowledgeController extends Controller
             return response()->json(['message' => 'AI service se delete nahi ho saka, baad mein dobara koshish karein.'], 502);
         }
 
+        // Record delete hone se pehle file ke raaste le lo
+        $paths = $source->documents()->whereNotNull('path')->pluck('path')->all();
+
         $source->delete();
+
+        Storage::delete($paths);
 
         return response()->json(['message' => 'Delete ho gaya.']);
     }
@@ -142,7 +160,8 @@ class KnowledgeController extends Controller
 
         return $source;
     }
-        private function planLimitResponse(Request $request): ?JsonResponse
+
+    private function planLimitResponse(Request $request): ?JsonResponse
     {
         $business = $request->user()->business;
 

@@ -18,6 +18,12 @@ class Texts
         'handoff_queued'   => 'Your request for a human agent has been sent. Please wait a moment.',
         'handoff_ticket'   => 'No agent is available right now. We created ticket {number} for you and our team will get back to you soon.',
         'ticket_created'   => 'Ticket {number} has been created. Our team will contact you soon.',
+                'order_need_both'   => 'Sure, I can check that. Please send your order number and the email address you used for the order.',
+        'order_need_number' => 'Thanks. Now please send your order number.',
+        'order_need_email'  => 'Thanks. Now please send the email address you used for this order.',
+        'order_no_match'    => "I couldn't find an order matching that number and email. Please check both and send them again.",
+        'order_too_many'    => 'There have been too many attempts. Please try again later.',
+        'order_unavailable' => "Sorry, I can't check this order right now.",
     ];
 
     public static function get(string $key, array $vars = []): string

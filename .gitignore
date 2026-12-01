@@ -25,3 +25,21 @@ _ide_helper.php
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# React and Node
+node_modules/
+
+# Python
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# AI vector database
+qdrant_data/
+qdrant_store/
+
+# Environment files
+.env
+.env.*
+!.env.example

@@ -1,0 +1,3 @@
+.pg{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:.86rem}
+.pg button{padding:10px 24px;border-radius:50px;background:#6c52d9;color:#fff;font-weight:800;cursor:pointer}
+.pg button:disabled{opacity:.4;cursor:default}

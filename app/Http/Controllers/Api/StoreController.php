@@ -4,15 +4,18 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Store;
+use App\Services\Stores\StoreConnector;
+use App\Services\Stores\StoreException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class StoreController extends Controller
 {
     private const CREDENTIAL_FIELDS = [
-        'shopify'     => ['access_token'],
+        'shopify'     => ['access_token', 'client_id', 'client_secret'],
         'woocommerce' => ['consumer_key', 'consumer_secret'],
         'custom'      => ['api_key', 'webhook_secret'],
     ];
@@ -75,6 +78,7 @@ class StoreController extends Controller
         $urlChanged = isset($attrs['store_url']) && $attrs['store_url'] !== $store->store_url;
         if (isset($attrs['credentials']) || $urlChanged) {
             $attrs['status'] = 'pending';
+            $attrs['last_error'] = null;
         }
 
         $store->update($attrs);
@@ -87,6 +91,46 @@ class StoreController extends Controller
         Store::findOrFail($id)->delete();
 
         return response()->json(['message' => 'Store delete ho gaya.']);
+    }
+
+    // Chabiyan sahi hain ya nahi, asli store se pooch kar
+    public function test(int $id): JsonResponse
+    {
+        $store = Store::findOrFail($id);
+
+        try {
+            $shop = StoreConnector::for($store)->test();
+        } catch (StoreException $e) {
+            $store->update(['status' => 'error', 'last_error' => Str::limit($e->getMessage(), 500)]);
+
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], $e->httpStatus);
+        }
+
+        $store->update(['status' => 'connected', 'last_error' => null]);
+
+        return response()->json(['status' => 'connected', 'shop' => $shop]);
+    }
+
+    // Owner ke liye: order number se asli order dekhna
+    public function lookupOrder(Request $request, int $id): JsonResponse
+    {
+        $data = $request->validate([
+            'number' => ['required', 'string', 'max:20', 'regex:/^#?\d{1,15}$/'],
+        ]);
+
+        $store = Store::findOrFail($id);
+
+        try {
+            $order = StoreConnector::for($store)->findOrder(trim($data['number']));
+        } catch (StoreException $e) {
+            return response()->json(['message' => $e->getMessage()], $e->httpStatus);
+        }
+
+        if (! $order) {
+            return response()->json(['message' => 'No order was found with that number.'], 404);
+        }
+
+        return response()->json($order);
     }
 
     private function present(Store $store): array
@@ -106,9 +150,29 @@ class StoreController extends Controller
 
     private function credentialRules(string $platform, bool $creating): array
     {
-        $needed = $creating && $platform !== 'custom';
+        $rules = ['credentials' => [$creating && $platform !== 'custom' ? 'required' : 'sometimes', 'array']];
 
-        $rules = ['credentials' => [$needed ? 'required' : 'sometimes', 'array']];
+        if ($platform === 'shopify') {
+            foreach (self::CREDENTIAL_FIELDS['shopify'] as $field) {
+                $rules["credentials.$field"] = ['sometimes', 'nullable', 'string', 'max:255'];
+            }
+
+            if ($creating) {
+                $rules['credentials'][] = function (string $attribute, mixed $value, \Closure $fail) {
+                    $v = is_array($value) ? $value : [];
+                    $hasToken = ! empty($v['access_token']);
+                    $hasPair = ! empty($v['client_id']) && ! empty($v['client_secret']);
+
+                    if (! $hasToken && ! $hasPair) {
+                        $fail('Enter either the Client ID and Client secret, or an Admin API access token.');
+                    }
+                };
+            }
+
+            return $rules;
+        }
+
+        $needed = $creating && $platform !== 'custom';
 
         foreach (self::CREDENTIAL_FIELDS[$platform] as $field) {
             $rules["credentials.$field"] = $needed
@@ -121,12 +185,19 @@ class StoreController extends Controller
 
     private function urlRules(string $platform, bool $creating): array
     {
+        // Sirf local development mein WooCommerce/custom ke liye http aur localhost ki ijazat
+        $local = app()->environment('local') && $platform !== 'shopify';
+
         return [
             $creating ? 'required' : 'sometimes',
             'string',
             'max:255',
-            'url:https',
-            function (string $attribute, mixed $value, \Closure $fail) use ($platform) {
+            $local ? 'url:http,https' : 'url:https',
+            function (string $attribute, mixed $value, \Closure $fail) use ($platform, $local) {
+                if ($local) {
+                    return;
+                }
+
                 $host = strtolower((string) parse_url($value, PHP_URL_HOST));
 
                 if (! $this->isPublicHost($host)) {

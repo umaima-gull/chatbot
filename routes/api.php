@@ -14,6 +14,7 @@ use App\Http\Controllers\Api\TeamController;
 use App\Http\Controllers\Api\TicketController;
 use App\Http\Controllers\Api\WidgetController;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\Api\OrderController;
 use App\Http\Controllers\Api\PasswordResetController;
 // ---------- Public ----------
 Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
@@ -97,6 +98,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::get('/analytics/overview', [AnalyticsController::class, 'overview']);
             Route::get('/analytics/agents', [AnalyticsController::class, 'agents']);
             Route::get('/usage', [AnalyticsController::class, 'usage']);
+                        Route::get('/orders', [OrderController::class, 'index']);
+            Route::post('/orders/sync', [OrderController::class, 'sync'])->middleware('throttle:6,1');
         });
 
         // Sirf owner: store credentials hassas hain
@@ -105,6 +108,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/stores', [StoreController::class, 'store']);
             Route::patch('/stores/{id}', [StoreController::class, 'update']);
             Route::delete('/stores/{id}', [StoreController::class, 'destroy']);
+                        Route::post('/stores/{id}/test', [StoreController::class, 'test'])->middleware('throttle:20,1');
+            Route::post('/stores/{id}/lookup-order', [StoreController::class, 'lookupOrder'])->middleware('throttle:30,1');
         });
     });
 });
