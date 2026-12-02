@@ -37,7 +37,7 @@ class OrderController extends Controller
 
         return response()->json([
             'orders' => $query->orderByDesc('placed_at')->orderByDesc('id')->paginate(20),
-            'stores' => Store::whereIn('platform', self::PLATFORMS)
+                       'stores' => Store::whereIn('platform', [...self::PLATFORMS, 'website'])
                 ->get(['id', 'name', 'platform', 'status', 'last_synced_at', 'last_error']),
         ]);
     }

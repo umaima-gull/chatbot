@@ -16,6 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Models\Store;
 
 class WidgetController extends Controller
 {
@@ -88,7 +89,10 @@ class WidgetController extends Controller
     // Widget ko dikhne ke liye chatbot ki public settings (naam, rang, welcome message)
     public function settings(Request $request): JsonResponse
     {
-        $data = $request->validate(['public_key' => ['required', 'string', 'max:40']]);
+               $data = $request->validate([
+            'public_key' => ['required', 'string', 'max:40'],
+            'site'       => ['nullable', 'string', 'max:60'],
+        ]);
 
         $bot = Chatbot::withoutGlobalScopes()
             ->where('public_key', $data['public_key'])
@@ -99,6 +103,20 @@ class WidgetController extends Controller
 
         if (! $bot || ! $business || ! $business->hasAccess()) {
             return response()->json(['message' => 'Chatbot not found.'], 404);
+        }
+                if (! empty($data['site'])) {
+            $store = Store::withoutGlobalScopes()
+                ->where('platform', 'website')
+                ->where('site_key', $data['site'])
+                ->where('business_id', $bot->business_id)
+                ->first();
+
+            $origin = $request->headers->get('Origin') ?: $request->headers->get('Referer');
+
+            if ($store && $this->sameSite((string) $origin, (string) $store->store_url)
+                && ($store->script_seen_at === null || $store->status !== 'connected')) {
+                $store->update(['script_seen_at' => now(), 'status' => 'connected', 'last_error' => null]);
+            }
         }
 
         // Sirf wahi cheezein jo widget par dikhti hain; instructions waghera kabhi nahi
@@ -244,4 +262,12 @@ class WidgetController extends Controller
 
         return hash_equals($conversation->session_token_hash, $given) ? $conversation : null;
     }
+       private function sameSite(string $from, string $registered): bool
+    {
+        $clean = fn (string $u) => preg_replace('/^www\./', '', strtolower((string) parse_url($u, PHP_URL_HOST)));
+
+        $a = $clean($from);
+
+        return $a !== '' && $a === $clean($registered);
+    } 
 }

@@ -18,6 +18,7 @@ class StoreController extends Controller
         'shopify'     => ['access_token', 'client_id', 'client_secret'],
         'woocommerce' => ['consumer_key', 'consumer_secret'],
         'custom'      => ['api_key', 'webhook_secret'],
+                'website'     => [],
     ];
 
     public function index(): JsonResponse
@@ -44,6 +45,8 @@ class StoreController extends Controller
             'store_url'   => rtrim($data['store_url'], '/'),
             'credentials' => $this->pickCredentials($platform, $data['credentials'] ?? []),
             'status'      => 'pending',
+                        'site_key'     => $platform === 'website' ? 'st_' . Str::lower(Str::random(32)) : null,
+            'connect_code' => $platform === 'website' ? Str::upper(Str::random(10)) : null,
         ]);
 
         return response()->json($this->present($store), 201);
@@ -92,7 +95,21 @@ class StoreController extends Controller
 
         return response()->json(['message' => 'Store delete ho gaya.']);
     }
+    public function resetConnection(int $id): JsonResponse
+    {
+        $store = Store::findOrFail($id);
 
+        abort_unless($store->platform === 'website', 422, 'Only website stores can be reset.');
+
+        $store->update([
+            'connect_code'        => Str::upper(Str::random(10)),
+            'plugin_token_hash'   => null,
+            'plugin_connected_at' => null,
+            'status'              => 'pending',
+        ]);
+
+        return response()->json($this->present($store->fresh()));
+    }
     // Chabiyan sahi hain ya nahi, asli store se pooch kar
     public function test(int $id): JsonResponse
     {
@@ -150,8 +167,7 @@ class StoreController extends Controller
 
     private function credentialRules(string $platform, bool $creating): array
     {
-        $rules = ['credentials' => [$creating && $platform !== 'custom' ? 'required' : 'sometimes', 'array']];
-
+               $rules = ['credentials' => [$creating && ! in_array($platform, ['custom', 'website'], true) ? 'required' : 'sometimes', 'array']];
         if ($platform === 'shopify') {
             foreach (self::CREDENTIAL_FIELDS['shopify'] as $field) {
                 $rules["credentials.$field"] = ['sometimes', 'nullable', 'string', 'max:255'];

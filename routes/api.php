@@ -15,8 +15,14 @@ use App\Http\Controllers\Api\TicketController;
 use App\Http\Controllers\Api\WidgetController;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\Api\OrderController;
+use App\Http\Controllers\Api\PluginController;
 use App\Http\Controllers\Api\PasswordResetController;
 // ---------- Public ----------
+Route::prefix('plugin')->middleware('throttle:60,1')->group(function () {
+    Route::post('/connect', [PluginController::class, 'connect'])->middleware('throttle:10,1');
+    Route::get('/ping', [PluginController::class, 'ping']);
+    Route::post('/orders', [PluginController::class, 'orders']);
+});
 Route::post('/forgot-password', [PasswordResetController::class, 'forgot'])->middleware('throttle:5,1');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])->middleware('throttle:10,1');
 
@@ -110,6 +116,8 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/stores/{id}', [StoreController::class, 'destroy']);
                         Route::post('/stores/{id}/test', [StoreController::class, 'test'])->middleware('throttle:20,1');
             Route::post('/stores/{id}/lookup-order', [StoreController::class, 'lookupOrder'])->middleware('throttle:30,1');
+            Route::post('/stores/{id}/reset-connection', [StoreController::class, 'resetConnection'])->middleware('throttle:10,1');
+
         });
     });
 });

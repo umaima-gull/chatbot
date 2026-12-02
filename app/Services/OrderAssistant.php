@@ -13,10 +13,10 @@ use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
 use Throwable;
-
+use App\Models\Order;
 class OrderAssistant
 {
-      private const PLATFORMS = ['shopify', 'woocommerce', 'custom'];
+        private const PLATFORMS = ['shopify', 'woocommerce', 'custom', 'website'];
 
     public function __construct(private RuleBasedReplyEngine $rules) {}
 
@@ -88,7 +88,7 @@ class OrderAssistant
         }
 
         try {
-            $order = StoreConnector::for($store)->findOrder($number);
+            $order = $this->findOrder($store, $number);
         } catch (Throwable $e) {
             report($e);
             Cache::forget($key);
@@ -117,13 +117,15 @@ class OrderAssistant
         return new ReplyResult($this->describe($order));
     }
 
-    private function storeFor(Conversation $conversation, Chatbot $bot): ?Store
+        private function storeFor(Conversation $conversation, Chatbot $bot): ?Store
     {
         // Queue mein login user nahi, is liye business_id khud lagate hain
         $query = Store::withoutGlobalScopes()
             ->where('business_id', $conversation->business_id)
             ->whereIn('platform', self::PLATFORMS)
-            ->where('status', 'connected');
+            ->where('status', 'connected')
+            // Website store ke orders sirf plugin se aate hain
+            ->where(fn ($q) => $q->where('platform', '!=', 'website')->orWhereNotNull('plugin_connected_at'));
 
         if ($bot->store_id) {
             return $query->whereKey($bot->store_id)->first();
@@ -133,6 +135,36 @@ class OrderAssistant
         $stores = $query->limit(2)->get();
 
         return $stores->count() === 1 ? $stores->first() : null;
+    }
+
+    /** Website store ke orders Replio ki apni table se, baqi stores ke orders un ki API se */
+    private function findOrder(Store $store, string $number): ?array
+    {
+        if ($store->platform !== 'website') {
+            return StoreConnector::for($store)->findOrder($number);
+        }
+
+        $order = Order::withoutGlobalScopes()
+            ->where('store_id', $store->id)
+            ->where('number', ltrim($number, '#'))
+            ->first();
+
+        if (! $order) {
+            return null;
+        }
+
+        $items = is_array($order->items) ? $order->items : (json_decode((string) $order->items, true) ?: []);
+
+        return [
+            'number'       => $order->number,
+            'status_label' => $order->status_label ?: $order->status,
+            'email'        => $order->customer_email,
+            'placed_at'    => $order->placed_at,
+            'items'        => $items,
+            'total'        => $order->total,
+            'currency'     => $order->currency,
+            'payment'      => $order->payment,
+        ];
     }
 
     private function findEmail(string $text): ?string

@@ -9,6 +9,7 @@
   if (!script) return
 
   const KEY = script.getAttribute('data-key')
+    const SITE = script.getAttribute('data-site') || ''
   if (!KEY) {
     console.warn('[chat-widget] Missing data-key attribute.')
     return
@@ -536,9 +537,9 @@
 
   /* ---------- start ---------- */
 
-  async function init() {
+async function init() {
     try {
-      state.config = await request('/widget/config?public_key=' + encodeURIComponent(KEY))
+      state.config = await request('/widget/config?public_key=' + encodeURIComponent(KEY) + (SITE ? '&site=' + encodeURIComponent(SITE) : ''))
     } catch (e) {
       console.warn('[chat-widget] The chat is not available for this key.')
       return
