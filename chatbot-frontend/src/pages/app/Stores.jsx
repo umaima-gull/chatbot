@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { api } from '../../api.js'
 import ErrorBox from '../../components/ErrorBox.jsx'
 import Problems from '../../components/Problems.jsx'
+import SiteConnect from '../../components/SiteConnect.jsx'
 import StoreTools from '../../components/StoreTools.jsx'
 import { timeAgo } from '../../format.js'
 import { problems } from '../../problems.js'
@@ -9,6 +10,11 @@ import { usePoll } from '../../usePoll.js'
 import './Stores.css'
 
 const PLATFORMS = {
+  website: {
+    label: 'Website',
+    urlHint: 'https://your-website.com',
+    fields: [],
+  },
   shopify: {
     label: 'Shopify',
     urlHint: 'https://your-store.myshopify.com',
@@ -42,9 +48,13 @@ const STATUS = {
   error: 'Error',
 }
 
+function statusText(s, status) {
+  return s.platform === 'website' && status === 'pending' ? 'Waiting to connect' : STATUS[status]
+}
+
 function StoreForm({ store, onDone, onCancel }) {
   const editing = Boolean(store)
-  const [platform, setPlatform] = useState(store?.platform ?? 'shopify')
+  const [platform, setPlatform] = useState(store?.platform ?? 'website')
   const [name, setName] = useState(store?.name ?? '')
   const [url, setUrl] = useState(store?.store_url ?? '')
   const [creds, setCreds] = useState({})
@@ -52,6 +62,7 @@ function StoreForm({ store, onDone, onCancel }) {
   const [list, setList] = useState([])
 
   const spec = PLATFORMS[platform]
+  const simple = platform === 'website'
 
   async function submit(e) {
     e.preventDefault()
@@ -68,8 +79,8 @@ function StoreForm({ store, onDone, onCancel }) {
 
     if (!editing) body.platform = platform
 
-    // Shopify aur WooCommerce ko chabiyan chahiye; edit mein sirf jo likhi jayein wohi badalti hain
-    if ((!editing && platform !== 'custom') || Object.keys(credentials).length) body.credentials = credentials
+    // Website ko chabiyan nahi chahiye; Shopify aur WooCommerce ko chahiye
+    if ((!editing && platform !== 'custom' && !simple) || Object.keys(credentials).length) body.credentials = credentials
 
     try {
       await api(editing ? `/stores/${store.id}` : '/stores', { method: editing ? 'PATCH' : 'POST', body })
@@ -86,10 +97,10 @@ function StoreForm({ store, onDone, onCancel }) {
       <h2>{editing ? `Edit ${store.name}` : 'Add a store'}</h2>
 
       {editing ? (
-        <p className="st-muted">Platform: {spec.label} (cannot be changed)</p>
+        <p className="st-muted">Type: {spec.label} (cannot be changed)</p>
       ) : (
         <label className="st-field wide">
-          <span>Platform</span>
+          <span>How do you want to connect?</span>
           <select
             value={platform}
             onChange={(e) => {
@@ -98,7 +109,9 @@ function StoreForm({ store, onDone, onCancel }) {
             }}
           >
             {Object.entries(PLATFORMS).map(([value, p]) => (
-              <option key={value} value={value}>{p.label}</option>
+              <option key={value} value={value}>
+                {value === 'website' ? 'Website: script or plugin (recommended)' : `${p.label}: with API keys`}
+              </option>
             ))}
           </select>
         </label>
@@ -130,7 +143,11 @@ function StoreForm({ store, onDone, onCancel }) {
         ))}
       </div>
 
-      <p className="st-muted">Keys are stored encrypted and are never shown again. To change one, type the new value.</p>
+      {simple ? (
+        <p className="st-muted">You only need the name and address. After saving, Replio gives you a script tag and a plugin to connect your website.</p>
+      ) : (
+        <p className="st-muted">Keys are stored encrypted and are never shown again. To change one, type the new value.</p>
+      )}
 
       <Problems list={list} />
 
@@ -145,7 +162,7 @@ function StoreForm({ store, onDone, onCancel }) {
 }
 
 export default function Stores() {
-  const list = usePoll('/stores', 30000)
+  const list = usePoll('/stores', 10000)
   const [adding, setAdding] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [error, setError] = useState('')
@@ -160,7 +177,7 @@ export default function Stores() {
   }
 
   async function remove(s) {
-    if (!window.confirm(`Delete "${s.name}"? Your chatbot will be unlinked from it.`)) return
+    if (!window.confirm(`Delete "${s.name}"? Its saved orders will be removed from Replio too.`)) return
 
     setBusyId(s.id)
     setError('')
@@ -195,8 +212,8 @@ export default function Stores() {
       </div>
 
       <p className="rd-banner">
-        You can test the connection and look up an order for each store. The chatbot does not use your store yet, and
-        products and orders are not synced.
+        Add your website with its name and address, then connect it with a script tag or the plugin. The plugin also
+        brings your orders into Replio.
       </p>
 
       <ErrorBox error={list.error && !list.data ? list.error : null} />
@@ -221,12 +238,13 @@ export default function Stores() {
 
           const status = STATUS[s.status] ? s.status : 'pending'
           const label = PLATFORMS[s.platform]?.label || s.platform
+          const site = s.platform === 'website'
 
           return (
             <li key={s.id} className={`st-card ${s.platform}`}>
               <div className="st-top">
                 <span className="st-icon">{label[0].toUpperCase()}</span>
-                <span className={`st-status ${status}`}>{STATUS[status]}</span>
+                <span className={`st-status ${status}`}>{statusText(s, status)}</span>
               </div>
 
               <div>
@@ -235,7 +253,7 @@ export default function Stores() {
               </div>
 
               <p className="st-muted">{label} · added {timeAgo(s.created_at)}</p>
-              <p className="st-keys">Saved keys: {s.credentials_set?.length ? s.credentials_set.join(', ') : 'none'}</p>
+              {!site && <p className="st-keys">Saved keys: {s.credentials_set?.length ? s.credentials_set.join(', ') : 'none'}</p>}
               {s.last_error && <p className="st-error">{s.last_error}</p>}
 
               <div className="st-actions st-foot">
@@ -255,7 +273,7 @@ export default function Stores() {
               </div>
 
               <div className="w-full">
-                <StoreTools store={s} onChanged={list.refresh} />
+                {site ? <SiteConnect store={s} onChanged={list.refresh} /> : <StoreTools store={s} onChanged={list.refresh} />}
               </div>
             </li>
           )
