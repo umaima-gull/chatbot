@@ -41,7 +41,13 @@ const PLATFORMS = {
     ],
   },
 }
-
+// Form mein dikhne wale options: [value, title, ek line ki wazahat, badge]
+const PICK = [
+  ['website', 'Website', 'Add a script tag or install the WordPress plugin. The easiest way to start.', 'Recommended'],
+  ['shopify', 'Shopify', 'Connect with your Shopify API keys.'],
+  ['woocommerce', 'WooCommerce', 'Connect with your WooCommerce API keys.'],
+  ['custom', 'Custom website', 'Your own website that uses the Replio API.'],
+]
 const STATUS = {
   pending: 'Not tested yet',
   connected: 'Connected',
@@ -99,22 +105,31 @@ function StoreForm({ store, onDone, onCancel }) {
       {editing ? (
         <p className="st-muted">Type: {spec.label} (cannot be changed)</p>
       ) : (
-        <label className="st-field wide">
-          <span>How do you want to connect?</span>
-          <select
-            value={platform}
-            onChange={(e) => {
-              setPlatform(e.target.value)
-              setCreds({})
-            }}
-          >
-            {Object.entries(PLATFORMS).map(([value, p]) => (
-              <option key={value} value={value}>
-                {value === 'website' ? 'Website: script or plugin (recommended)' : `${p.label}: with API keys`}
-              </option>
+               <fieldset className="st-pick">
+          <legend>How do you want to connect?</legend>
+          <div className="st-pick-grid">
+            {PICK.map(([value, title, text, badge]) => (
+              <label key={value} className={platform === value ? 'st-opt on' : 'st-opt'}>
+                <input
+                  type="radio"
+                  name="platform"
+                  value={value}
+                  checked={platform === value}
+                  onChange={() => {
+                    setPlatform(value)
+                    setCreds({})
+                  }}
+                />
+                <span className="st-opt-icon">{title[0]}</span>
+                <span className="st-opt-text">
+                  <strong>{title}</strong>
+                  <small>{text}</small>
+                </span>
+                {badge && <em>{badge}</em>}
+              </label>
             ))}
-          </select>
-        </label>
+          </div>
+        </fieldset>
       )}
 
       <div className="st-fields">
